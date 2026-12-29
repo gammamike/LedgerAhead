@@ -159,7 +159,7 @@ fn list(value: &Value) -> &[Value] {
 
 fn start_link(state: &mut Value, request: &Value, call: &Call<'_>) -> Result<()> {
     ensure!(
-        state["link"].is_null(),
+        state["link"].is_null() || request["replacePending"] == true,
         "Finish or dismiss your existing session first."
     );
     let mut body = json!({
@@ -180,12 +180,16 @@ fn start_link(state: &mut Value, request: &Value, call: &Call<'_>) -> Result<()>
             .find(|item| item["id"] == id)
             .context("Connection no longer exists.")?;
         body["access_token"] = json!(required(item, "token")?);
+        if request["selectAccounts"] == true {
+            body["update"] = json!({"account_selection_enabled": true});
+        }
     }
     let result = call("/link/token/create", body)?;
     let url = hosted_url(required(&result, "hosted_link_url")?)?;
     state["link"] = json!({
         "url": url.as_str(), "token": required(&result, "link_token")?,
-        "id": request["id"], "name": request["name"], "checking": request["checking"]
+        "id": request["id"], "name": request["name"], "checking": request["checking"],
+        "selectAccounts": request["selectAccounts"] == true
     });
     Ok(())
 }
@@ -284,7 +288,17 @@ fn disconnect(
             }
         }
     }
-    for bank in list(&removed["banks"]) {
+    if let Some(rules) = state["expenseRules"].as_array_mut() {
+        rules.retain(|r| {
+            !r["account"]
+                .as_str()
+                .is_some_and(|a| a.starts_with(&format!("{id}-")))
+        });
+    }
+    for bank in list(&removed["banks"])
+        .iter()
+        .chain(list(&removed["savings"]))
+    {
         if state["selected"] == bank["id"] {
             state["selected"] = Value::Null;
         }
@@ -293,6 +307,50 @@ fn disconnect(
         }
     }
     Ok(())
+}
+
+const CARD_PAYMENT: &str = "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT";
+
+/// Derive history from the current transaction snapshot, including pre-upgrade imports.
+/// Do not expose raw transaction IDs, tokens, or unrelated transactions to the page.
+pub fn payment_history(state: &Value) -> Vec<Value> {
+    let today = Zoned::now().date();
+    let mut history = Vec::new();
+    for item in list(&state["items"]) {
+        let (Some(item_id), Some(rows)) = (item["id"].as_str(), item["rows"].as_object()) else {
+            continue;
+        };
+        let accounts: std::collections::HashMap<_, _> = ["cards", "banks"]
+            .into_iter()
+            .flat_map(|field| {
+                list(&item[field])
+                    .iter()
+                    .filter_map(move |a| Some((a["id"].as_str()?, field == "cards")))
+            })
+            .collect();
+        for row in rows.values() {
+            if row["pending"] != false || row["detail"] != CARD_PAYMENT {
+                continue;
+            }
+            let (Some(raw), Some(date), Some(value)) = (
+                row["account"].as_str(),
+                row["date"].as_str(),
+                row["value"].as_i64(),
+            ) else {
+                continue;
+            };
+            if value == 0 || !matches!(date.parse::<jiff::civil::Date>(), Ok(d) if d <= today) {
+                continue;
+            }
+            let account = format!("{item_id}-{raw}");
+            let Some(&card) = accounts.get(account.as_str()) else {
+                continue;
+            };
+            history.push(json!({"account":account,"date":date,"card":card,
+                "reversal":card == (value > 0),"amount":value.unsigned_abs(),"description":row["name"]}));
+        }
+    }
+    history
 }
 
 fn cents(amount: &Value) -> Option<i64> {
@@ -360,13 +418,15 @@ fn sync(item: &mut Value, call: &Call<'_>) -> Result<()> {
     let today = now.date().to_string();
     let updated = now.timestamp().as_millisecond();
     let mut banks = Vec::new();
+    let mut savings = Vec::new();
     let mut cards = Vec::new();
     let mut expenses = Vec::new();
     let mut deposits = Vec::new();
     for account in data["accounts"].as_array().context(INVALID)? {
         let checking = account["subtype"] == "checking";
+        let saving = account["subtype"] == "savings";
         if account["balances"]["iso_currency_code"] != "USD"
-            || (!checking && (checking_only || account["type"] != "credit"))
+            || (!checking && !saving && (checking_only || account["type"] != "credit"))
         {
             continue;
         }
@@ -383,6 +443,10 @@ fn sync(item: &mut Value, call: &Call<'_>) -> Result<()> {
         if checking {
             entry["available"] = json!(cents(&account["balances"]["available"]));
             banks.push(entry);
+        } else if saving {
+            entry["available"] = json!(cents(&account["balances"]["available"]));
+            entry["current"] = json!(cents(&account["balances"]["current"]));
+            savings.push(entry);
         } else {
             let liability = list(&data["liabilities"]["credit"])
                 .iter()
@@ -400,11 +464,12 @@ fn sync(item: &mut Value, call: &Call<'_>) -> Result<()> {
             }
             let amount = row["value"].as_i64().context(INVALID)?;
             let category = row["category"].as_str().unwrap_or_default();
-            if checking && amount < 0 && row["detail"] == "INCOME_WAGES" {
+            if (checking || saving) && amount < 0 && row["detail"] == "INCOME_WAGES" {
                 deposits.push(json!({
                     "bank":id, "date":date, "name":row["name"], "value":amount.checked_neg().context(INVALID)?
                 }));
-            } else if amount > 0
+            } else if !saving
+                && amount > 0
                 && !category.is_empty()
                 && !["TRANSFER", "LOAN_PAYMENTS", "INCOME"]
                     .iter()
@@ -420,6 +485,7 @@ fn sync(item: &mut Value, call: &Call<'_>) -> Result<()> {
     item["rows"] = Value::Object(rows);
     item["cursor"] = cursor;
     item["banks"] = Value::Array(banks);
+    item["savings"] = Value::Array(savings);
     item["cards"] = Value::Array(cards);
     item["expenses"] = Value::Array(expenses);
     item["deposits"] = Value::Array(deposits);
@@ -445,7 +511,7 @@ fn statement<'a>(
             if date < issue || date > today {
                 continue;
             }
-            if date > issue && row["detail"] == "LOAN_PAYMENTS_CREDIT_CARD_PAYMENT" {
+            if date > issue && row["detail"] == CARD_PAYMENT {
                 // Card-side payments are negative, reversals are positive.
                 paid = paid
                     .checked_sub(row["value"].as_i64().context(INVALID)?)
@@ -599,8 +665,52 @@ mod tests {
         assert_eq!(item["cards"][0]["paid"], 50_000);
         assert_eq!(item["cards"][0]["review"], false);
         assert_eq!(item["cards"][1]["review"], true);
+        let history = payment_history(&json!({"items":[item]}));
+        assert_eq!(history.len(), 5);
+        assert!(
+            history
+                .iter()
+                .any(|p| p["amount"] == 70000 && p["date"] == "2024-04-01")
+        );
+        assert!(
+            history
+                .iter()
+                .any(|p| p["amount"] == 5000 && p["reversal"] == true)
+        );
+        assert!(
+            history
+                .iter()
+                .any(|p| p["amount"] == 30000 && p["account"] == "i-card")
+        );
+        assert_eq!(history.iter().filter(|p| p["amount"] == 50000).count(), 1);
         assert_eq!(item["expenses"], json!([]));
         Ok(())
+    }
+
+    #[test]
+    fn payment_history_is_scoped_to_visible_accounts_and_posted_payments() {
+        let mut rows = Map::new();
+        for (id, account, value, detail, date) in [
+            ("bill", "bank", 12345, CARD_PAYMENT, "2025-01-02"),
+            (
+                "refund",
+                "card",
+                -150,
+                "GENERAL_MERCHANDISE_OTHER_GENERAL_MERCHANDISE",
+                "2025-01-03",
+            ),
+            ("future", "card", -12345, CARD_PAYMENT, "2999-01-01"),
+            ("hidden", "gone", -12345, CARD_PAYMENT, "2025-01-02"),
+        ] {
+            rows.insert(id.into(), json!({"account":account,"value":value,"detail":detail,"date":date,"pending":false}));
+        }
+        let state = json!({"items":[{"id":"x","token":"private","banks":[{"id":"x-bank"}],
+            "cards":[{"id":"x-card"}],"rows":rows}]});
+        let log = payment_history(&state);
+        assert_eq!(log.len(), 1);
+        assert_eq!(log[0]["amount"], 12345);
+        assert_eq!(log[0]["card"], false);
+        assert_eq!(log[0]["reversal"], false);
     }
 
     #[test]
@@ -631,6 +741,8 @@ mod tests {
                 return Ok(json!({"accounts":[
                     {"account_id":"bank","name":"Checking","subtype":"checking",
                      "balances":{"iso_currency_code":"USD","available":45.61}},
+                    {"account_id":"save","name":"Savings","subtype":"savings",
+                     "balances":{"iso_currency_code":"USD","current":102.25}},
                     {"account_id":"foreign","name":"Checking","subtype":"checking",
                      "balances":{"iso_currency_code":"CAD","available":456}}
                 ]}));
@@ -641,12 +753,15 @@ mod tests {
                 "date":"2024-04-10","name":"Payroll","pending":false,
                 "personal_finance_category":{"primary":"INCOME","detailed":"INCOME_WAGES"}
             });
+            let mut salary = wages.clone();
+            salary["transaction_id"] = json!("salary");
+            salary["account_id"] = json!("save");
             let mut pending = wages.clone();
             pending["transaction_id"] = json!("pending");
             pending["pending"] = json!(true);
             Ok(
                 json!({"next_cursor":"end","has_more":false,"modified":[],"removed":[],
-                    "added":[wages,pending,{
+                    "added":[wages,pending,salary,{
                         "transaction_id":"buy","account_id":"bank","amount":20.25,
                         "date":"2024-04-09","merchant_name":"Cafe","pending":false,
                         "personal_finance_category":{"primary":"FOOD_AND_DRINK"}
@@ -657,11 +772,13 @@ mod tests {
         assert_eq!(list(&item["banks"]).len(), 1);
         assert_eq!(item["partial"], true);
         assert_eq!(item["banks"][0]["available"], 4561);
+        assert_eq!(item["savings"][0]["current"], 10225);
+        assert!(item["savings"][0]["available"].is_null());
         assert_eq!(
             item["deposits"],
             json!([{
                 "bank":"i-bank","date":"2024-04-10","value":10010,"name":"Payroll"
-            }])
+            },{"bank":"i-save","date":"2024-04-10","value":10010,"name":"Payroll"}])
         );
         assert_eq!(
             item["expenses"],
@@ -701,6 +818,42 @@ mod tests {
         assert_eq!(checkpoint["items"][0]["failed"], Value::Null);
         assert_eq!(checkpoint["link"], Value::Null);
         assert_eq!(state["items"][0]["failed"], "Offline");
+        Ok(())
+    }
+
+    #[test]
+    fn pending_login_is_replaced_only_after_success_and_consent() -> Result<()> {
+        let mut state = json!({"user":"u","items":[{"id":"i","token":"private"}],"link":{"id":"i","token":"old"}});
+        let mut request = json!({"name":"Other bank"});
+        assert!(start_link(&mut state, &request, &|_, _| panic!("unexpected request")).is_err());
+        request["replacePending"] = json!(true);
+        assert!(start_link(&mut state, &request, &|_, _| bail!("Offline")).is_err());
+        assert_eq!(state["link"]["token"], "old");
+        start_link(&mut state, &request, &|_, body| {
+            assert!(body.get("access_token").is_none());
+            assert_eq!(body["products"], json!(["liabilities", "transactions"]));
+            Ok(json!({"link_token":"new","hosted_link_url":"https://secure.plaid.com/hl/test"}))
+        })?;
+        assert!(state["link"]["id"].is_null());
+        assert_eq!(state["link"]["name"], "Other bank");
+        assert_eq!(state["items"][0]["token"], "private");
+        Ok(())
+    }
+
+    #[test]
+    fn account_selection_updates_existing_connection() -> Result<()> {
+        let mut state = json!({"user":"u","items":[{"id":"i","token":"existing"}]});
+        start_link(
+            &mut state,
+            &json!({"id":"i","selectAccounts":true}),
+            &|_, body| {
+                assert_eq!(body["update"]["account_selection_enabled"], true);
+                assert_eq!(body["access_token"], "existing");
+                assert!(body.get("products").is_none());
+                Ok(json!({"link_token":"t","hosted_link_url":"https://secure.plaid.com/hl/test"}))
+            },
+        )?;
+        assert_eq!(state["link"]["id"], "i");
         Ok(())
     }
 

@@ -1,10 +1,10 @@
 //! Native Plaid settings. Only Rust handles developer credentials.
-use crate::{session::Session, vault::LOCK_MINUTES};
+use crate::vault::LOCK_MINUTES;
 use gtk::gio::GioFuture;
-use gtk::prelude::{BoxExt, ButtonExt, EditableExt, GtkWindowExt, WidgetExt};
+use gtk::prelude::*;
 use gtk::{
     AlertDialog, Align, ApplicationWindow, Box, Button, DropDown, Label, Orientation,
-    PasswordEntry, Window, glib,
+    PasswordEntry, ScrolledWindow, Stack, glib,
 };
 use std::cell::Cell;
 use std::rc::Rc;
@@ -44,7 +44,6 @@ fn field(form: &Box, name: &str) -> PasswordEntry {
 
 /// Ask for a workspace change, returning `None` on cancellation.
 pub async fn prompt(
-    session: &Rc<Session>,
     parent: &ApplicationWindow,
     env: &str,
     ready: bool,
@@ -59,14 +58,15 @@ pub async fn prompt(
         .margin_start(20)
         .margin_end(20)
         .build();
-    let window = Window::builder()
-        .title("Settings")
-        .transient_for(parent)
-        .destroy_with_parent(true)
-        .modal(true)
-        .child(&form)
-        .build();
-    session.track_activity(&window);
+    let stack = parent.child().and_downcast::<Stack>()?;
+    form.set_halign(Align::Center);
+    form.set_valign(Align::Center);
+    let heading = label("Settings");
+    heading.add_css_class("title-1");
+    form.append(&heading);
+    let panel = ScrolledWindow::builder().child(&form).build();
+    panel.add_css_class("ledger-settings");
+    stack.add_named(&panel, Some("settings"));
     let choices = LOCK_MINUTES.map(|n| format!("{n} minute{}", if n == 1 { "" } else { "s" }));
     let timeout = DropDown::from_strings(&choices.each_ref().map(String::as_str));
     timeout.set_selected(LOCK_MINUTES.iter().position(|&n| n == minutes).unwrap() as u32);
@@ -110,12 +110,12 @@ pub async fn prompt(
         ));
         remove.connect_clicked(glib::clone!(
             #[weak]
-            window,
+            stack,
             #[strong]
             change,
             move |_| {
                 change.set(Some(Change::Remove));
-                window.close();
+                stack.set_visible_child_name("dashboard");
             }
         ));
     } else if ready {
@@ -125,15 +125,15 @@ pub async fn prompt(
     actions.append(&cancel);
     cancel.connect_clicked(glib::clone!(
         #[weak]
-        window,
-        move |_| window.close()
+        stack,
+        move |_| stack.set_visible_child_name("dashboard")
     ));
     let save = Button::with_label("Save");
     save.add_css_class("suggested-action");
     actions.append(&save);
     save.connect_clicked(glib::clone!(
         #[weak]
-        window,
+        stack,
         #[strong]
         client_id,
         #[strong]
@@ -162,22 +162,24 @@ pub async fn prompt(
                 }
             };
             change.set(Some(action));
-            window.close();
+            stack.set_visible_child_name("dashboard");
         }
     ));
 
-    GioFuture::new(&window, move |window, _, done| {
+    stack.set_visible_child_name("settings");
+    timeout.grab_focus();
+    GioFuture::new(&panel, move |panel, _, done| {
         let done = Cell::new(Some(done));
-        window.connect_unmap(move |_| {
+        panel.connect_unmap(move |_| {
             client_id.set_text("");
             secret.set_text("");
             if let Some(done) = done.take() {
                 done.resolve(());
             }
         });
-        window.present();
     })
     .await;
+    stack.remove(&panel);
     let action = change.take()?;
     if matches!(action, Change::Remove) {
         let confirmation = AlertDialog::builder()

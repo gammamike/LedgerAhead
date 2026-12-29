@@ -39,7 +39,7 @@ nav,
 }
 .bar {
   height: 76px;
-  gap: 6vw;
+  gap: clamp(12px, 3vw, 46px);
 }
 .bar strong {
   font-size: 22px;
@@ -89,8 +89,9 @@ nav button {
 #mode {
   margin-left: auto;
   border: 0;
-  color: #775215;
-  background: #fff4d8;
+  color: var(--grey);
+  font-size: 13px;
+  font-weight: 600;
 }
 .heading,
 .row {
@@ -571,4 +572,69 @@ dialog h2 + .actions {
   .insights {
     grid-template-columns: 1fr;
   }
+}
+dialog:has(.payment-log) {
+  width: min(620px, 94%);
+}
+.payment-log label { margin-top: 16px; display: block; }
+.payment-latest { padding: 12px 0 20px; }
+.payment-latest strong { font-size: 24px; }
+.payment-record { padding: 14px 0; border-top: 1px solid var(--line); }
+.payment-record > div:first-child { flex: 1; overflow-wrap: anywhere; }
+.payment-record > div:last-child { text-align: right; font-weight: 600; }
+
+/* Pair the foreground with its own surface even as the desktop palette changes. */
+:is(dialog, .review, #goal) select, :is(dialog, .review, #goal) select option {
+  color-scheme: dark;
+  background-color: #20333d;
+  color: #fff;
+  -webkit-text-fill-color: currentColor;
+  font: 500 15px/1.4 system-ui, sans-serif;
+  text-shadow: none;
+  opacity: 1;
+}
+:is(dialog, .review, #goal) select {
+  border: 1px solid #91a8b5;
+  min-height: 42px;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+:is(dialog, .review, #goal) select:hover, :is(dialog, .review, #goal) select option:hover {
+  background-color: #365564;
+}
+:is(dialog, .review, #goal) select option:checked {
+  background-color: #086653;
+  color: #fff;
+}
+:is(dialog, .review, #goal) select:focus-visible {
+  outline: 2px solid #8ff5d7;
+  outline-offset: -4px;
+}
+:is(dialog, .review, #goal) select:disabled, :is(dialog, .review, #goal) select option:disabled {
+  background-color: #20333d;
+  color: #c6d3da;
+}
+:is(dialog, .review, #goal) select::selection {
+  background: #086653;
+  color: #fff;
+}
+
+.review label { max-width: 100%; width: min(260px, 100%); }
+.review details { border-top: 1px solid var(--line); }
+.review summary { cursor: pointer; padding: 14px 0; overflow-wrap: anywhere; }
+.review summary small { margin: 5px 0 0 18px; font-size: 14px; }
+.review summary::marker { color: var(--green); }
+.review details .row { padding: 8px 18px; overflow-wrap: anywhere; }
+.review > h2 { margin: 20px 0 12px; }
+.review > small { margin-top: 14px; }
+
+#goal .fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); }
+#goal .fields label:first-child { grid-column: auto; }
+#goal input, #goal select { min-height: 42px; }
+#projection .cards p { padding: 0 24px; }
+#projection .stats strong { overflow-wrap: anywhere; }
+@media (max-width: 840px) {
+  .bar { flex-wrap: wrap; height: auto; padding: 10px 0; gap: 8px; }
+  nav { order: 3; width: 100%; justify-content: space-around; gap: 2px; }
+  nav button { font-size: 13px; }
 }

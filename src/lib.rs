@@ -99,6 +99,7 @@ fn webview(session: &Rc<Session>) -> WebView {
         .network_session(&NetworkSession::new_ephemeral())
         .user_content_manager(&manager)
         .build();
+    web.add_css_class("ledger-dashboard");
     web.connect_decide_policy(|_, decision, _| {
         if let Some(nav) = decision.downcast_ref::<NavigationPolicyDecision>() {
             let uri = nav

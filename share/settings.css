@@ -1,0 +1,67 @@
+.ledger-settings, .ledger-settings viewport {
+  background: #16232b;
+  color: #f2f7fa;
+}
+.ledger-settings label { color: #f2f7fa; }
+.ledger-settings label.error { color: #ffada6; }
+.ledger-settings dropdown button, .ledger-settings passwordentry,
+.ledger-settings entry, .ledger-settings button {
+  background: #253944;
+  border: 1px solid #637d89;
+  color: #f2f7fa;
+  text-shadow: none;
+}
+.ledger-settings button.destructive-action { background: #8b343a; }
+.ledger-settings button.suggested-action { background: #086653; }
+.ledger-settings button:hover { background: #365564; }
+
+/* Cover GTK dropdown lists and WebKitGTK's native select menus. */
+.ledger-settings dropdown button,
+.ledger-dashboard popover contents,
+.ledger-settings dropdown popover contents,
+.ledger-dashboard popover listview,
+.ledger-dashboard popover treeview,
+.ledger-dashboard popover list,
+.ledger-settings dropdown listview,
+.ledger-dashboard popover row,
+.ledger-dashboard popover modelbutton,
+.ledger-settings dropdown row {
+  background: #20333d;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  text-shadow: none;
+}
+.ledger-settings dropdown button, .ledger-dashboard popover contents,
+.ledger-settings dropdown popover contents {
+  border: 1px solid #91a8b5;
+}
+.ledger-settings dropdown row, .ledger-dashboard popover row,
+.ledger-dashboard popover modelbutton {
+  padding: 8px 12px;
+}
+.ledger-settings dropdown button:hover, .ledger-settings dropdown row:hover,
+.ledger-dashboard popover row:hover, .ledger-dashboard popover modelbutton:hover,
+.ledger-dashboard popover treeview:hover {
+  background: #365564;
+  color: #fff;
+}
+.ledger-settings dropdown row:selected, .ledger-dashboard popover row:selected,
+.ledger-dashboard popover treeview:selected, .ledger-dashboard popover modelbutton:checked {
+  background: #086653;
+  color: #fff;
+}
+.ledger-settings dropdown label, .ledger-settings dropdown arrow,
+.ledger-settings dropdown image, .ledger-dashboard popover label,
+.ledger-dashboard popover image, .ledger-dashboard popover check {
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  opacity: 1;
+  text-shadow: none;
+}
+.ledger-settings dropdown button:focus-visible, .ledger-settings dropdown row:focus-visible,
+.ledger-dashboard popover row:focus-visible, .ledger-dashboard popover modelbutton:focus-visible {
+  outline: 2px solid #8ff5d7;
+  outline-offset: -3px;
+}

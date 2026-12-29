@@ -29,6 +29,7 @@ pub struct Session {
 
 impl Session {
     pub fn attach(window: &ApplicationWindow, dir: PathBuf) -> Rc<Self> {
+        crate::theme::install_controls(window);
         let session = Rc::new(Self {
             window: window.downgrade(),
             dir,
@@ -96,10 +97,11 @@ impl Session {
     }
 
     fn reset_idle(self: &Rc<Self>) {
-        if self.window.upgrade().is_some_and(|w| {
-            w.child()
-                .is_some_and(|child| child.is::<webkit6::WebView>())
-        }) {
+        if self
+            .window
+            .upgrade()
+            .is_some_and(|w| w.child().is_some_and(|child| child.is::<gtk::Stack>()))
+        {
             self.arm(Duration::from_secs(u64::from(self.minutes.get()) * 60));
         }
     }
@@ -184,7 +186,11 @@ impl Session {
                 dialog.close();
             }
         }
-        if let Some(web) = window.child().and_downcast::<webkit6::WebView>() {
+        if let Some(stack) = window.child().and_downcast::<gtk::Stack>()
+            && let Some(web) = stack
+                .child_by_name("dashboard")
+                .and_downcast::<webkit6::WebView>()
+        {
             use webkit6::prelude::WebViewExt;
             web.terminate_web_process();
         }
@@ -314,7 +320,9 @@ impl Session {
             self.generation.set(self.generation.get() + 1);
             self.backend.set(Some(backend));
             self.minutes.set(vault::lock_minutes(&self.dir));
-            window.set_child(Some(&webview(self)));
+            let stack = gtk::Stack::new();
+            stack.add_named(&webview(self), Some("dashboard"));
+            window.set_child(Some(&stack));
             self.reset_idle();
         }
     }
@@ -337,8 +345,7 @@ impl Session {
                 };
                 let window = self.window.upgrade().context("Closed")?;
                 let change =
-                    credentials::prompt(self, &window, &env, ready, can_remove, self.minutes.get())
-                        .await;
+                    credentials::prompt(&window, &env, ready, can_remove, self.minutes.get()).await;
                 ensure!(self.generation.get() == generation, "Locked");
                 change
             } else {

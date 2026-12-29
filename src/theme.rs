@@ -58,3 +58,19 @@ pub fn watch(web: &WebView) {
         monitor.cancel();
     });
 }
+
+// WebKitGTK delegates expanded HTML selects to GTK. Keep the provider active
+// for the full window lifetime, including when the settings page is closed.
+pub fn install_controls(window: &gtk::ApplicationWindow) {
+    let styles = gtk::CssProvider::new();
+    styles.load_from_data(include_str!("../share/settings.css"));
+    let display = WidgetExt::display(window);
+    gtk::style_context_add_provider_for_display(
+        &display,
+        &styles,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION + 1,
+    );
+    window.connect_destroy(move |_| {
+        gtk::style_context_remove_provider_for_display(&display, &styles);
+    });
+}
