@@ -1,0 +1,9 @@
+.env*
+*.enc
+*.enc.tmp
+node_modules/
+/target/
+
+core
+core.*
+*.key

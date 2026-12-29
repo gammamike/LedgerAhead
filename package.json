@@ -1,0 +1,12 @@
+{
+  "name": "ledgerahead",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "cargo run --locked --release",
+    "test": "make test"
+  }
+}

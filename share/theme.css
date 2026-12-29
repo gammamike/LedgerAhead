@@ -1,0 +1,80 @@
+body {
+  --green: var(--om-accent);
+  --line: color-mix(in srgb, var(--om-foreground) 15%, var(--om-background));
+  --grey: color-mix(in srgb, var(--om-foreground) 76%, var(--om-background));
+  --panel: color-mix(in srgb, var(--om-foreground) 4%, var(--om-background));
+  background: var(--om-background);
+  color: var(--om-foreground);
+}
+header,
+section:not(.dark),
+dialog,
+button,
+input:not([type="checkbox"]),
+select,
+th {
+  background: var(--panel);
+  border-color: var(--line);
+  color: var(--om-foreground);
+}
+nav button {
+  border-color: transparent;
+}
+nav button.active {
+  border-bottom-color: var(--green);
+}
+button:hover,
+h2 span,
+.minus {
+  background: var(--line);
+  color: var(--om-foreground);
+}
+button.primary,
+button.primary:hover {
+  background: var(--green);
+  color: var(--om-background);
+  border-color: var(--green);
+}
+button.primary:hover {
+  filter: brightness(0.91);
+}
+button.link,
+nav .active {
+  color: var(--green);
+}
+#remove {
+  color: var(--om-red);
+}
+input,
+select {
+  accent-color: var(--green);
+}
+input::placeholder {
+  color: var(--grey);
+}
+.dark {
+  background: linear-gradient(110deg, #112e37, #12453f);
+}
+::selection {
+  background: var(--om-selection);
+  color: var(--om-foreground);
+}
+.dark .actions button:first-child {
+  background: #e3f9ef;
+  color: #12453f;
+}
+button.danger {
+  color: var(--om-red);
+}
+body.busy::before {
+  content: "Updating accounts…";
+  position: fixed;
+  z-index: 9;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--green);
+  color: var(--om-background);
+  padding: 7px 14px;
+  border-radius: 0 0 9px 9px;
+}

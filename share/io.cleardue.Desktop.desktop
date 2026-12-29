@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=LedgerAhead
+GenericName=Credit card payment planner
+Comment=Check statements, upcoming paychecks and spending
+Exec=@BIN@/ledgerahead
+Icon=io.cleardue.Desktop
+Terminal=false
+Categories=Office;Finance;
+Keywords=ClearDue;Plaid;Credit;Card;Bills;Bank;Paycheck;Budget;
+StartupNotify=true

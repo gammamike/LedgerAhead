@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>LedgerAhead · Payment planner</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <strong
+          ><svg width="34" height="34" viewBox="0 0 34 34">
+            <rect width="34" height="34" rx="10" fill="#087963" />
+            <path
+              d="M7 15l8 8 12-13M7 9l8 8 6-7"
+              stroke="white"
+              stroke-width="2.5"
+              fill="none"
+            /></svg
+          >LedgerAhead</strong
+        >
+        <nav>
+          <button data-do="overview">Overview</button
+          ><button data-do="accounts">Accounts</button
+          ><button data-do="insights">Spending</button>
+        </nav>
+        <button id="mode" data-do="switch"></button>
+        <button
+          data-do="lock"
+          title="Ctrl+L · Locks after 10 minutes of inactivity"
+        >
+          Lock
+        </button>
+      </div>
+    </header>
+    <main class="wrap"></main>
+    <dialog></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
